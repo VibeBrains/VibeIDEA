@@ -288,3 +288,78 @@ internal class UserMessageRow(
     }
   }
 }
+
+/**
+ * Prose as HTML, measured at the width the row leaves for it
+ *
+ * A JEditorPane answers the height of the width it already has, and at the first layout it has none
+ * The row would then take one line and cut the rest of the answer
+ * So a twin nobody sees is sized to that width before the height is asked
+ * The width follows the feed, so a resize measures again
+ *
+ * The feed's metrics are handed in rather than read from the panel the view belongs to: the sizes are what a reply is
+ * judged by, and they are measurable without a chat panel around the view
+ */
+internal class ProseHtmlView(html: String, private val metrics: ChatFeedMetrics) : JPanel(null) {
+  private val text = javax.swing.JEditorPane("text/html", html).apply {
+    isEditable = false
+    isOpaque = false
+    border = JBUI.Borders.empty()
+    font = com.intellij.util.ui.JBFont.label().deriveFont(13f)
+    // A link in a model's answer opens in the browser, not inside the IDE's HTML view.
+    addHyperlinkListener { event ->
+      if (event.eventType == javax.swing.event.HyperlinkEvent.EventType.ACTIVATED) {
+        event.url?.let { com.intellij.ide.BrowserUtil.browse(it) }
+      }
+    }
+  }
+
+  /** A copy of the text that is only ever measured: see [heightFor] */
+  private val probe = javax.swing.JEditorPane("text/html", html).apply {
+    isEditable = false
+    border = JBUI.Borders.empty()
+  }
+  private var probedWidth = -1
+  private var probedHeight = 0
+
+  init {
+    isOpaque = false
+    add(text)
+  }
+
+  override fun doLayout() {
+    text.setBounds(0, 0, width, height)
+  }
+
+  override fun getPreferredSize(): java.awt.Dimension {
+    if (isPreferredSizeSet) return super.getPreferredSize()
+    val width = proseWidth()
+    return java.awt.Dimension(width, heightFor(width))
+  }
+
+  override fun getMaximumSize(): java.awt.Dimension = java.awt.Dimension(Int.MAX_VALUE, preferredSize.height)
+
+  /**
+   * The width the row leaves for prose.
+   *
+   * The feed width, no more than the reply cap, less the row paddings, the rule and the reply's gutter.
+   * These come from the same layout the borders read, so the measured width is the width the text gets.
+   */
+  private fun proseWidth(): Int {
+    val layout = metrics.layout
+    val rowWidth = minOf(metrics.rowWidth(), JBUI.scale(ChatLayoutSpec.ASSISTANT_MAX_WIDTH))
+    val chrome = 2 * JBUI.scale(ChatLayoutSpec.ROW_PAD_SIDE) + layout.assistantRightMargin +
+                 layout.assistantRule + layout.assistantRuleGap
+    return (rowWidth - chrome).coerceAtLeast(1)
+  }
+
+  /** The height the HTML takes when wrapped to [width], asked of the twin that nobody sees */
+  private fun heightFor(width: Int): Int {
+    if (probedWidth == width) return probedHeight
+    probe.font = text.font
+    probe.setSize(width, Short.MAX_VALUE.toInt())
+    probedHeight = probe.preferredSize.height
+    probedWidth = width
+    return probedHeight
+  }
+}
