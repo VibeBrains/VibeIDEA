@@ -28,7 +28,15 @@ class MarkdownTextLossTest {
     },
   )
 
-  private fun check(markdown: String, expected: String) = assertEquals(squash(expected), visible(markdown), markdown)
+  /**
+   * Break opportunities the renderer inserts are invisible and are not part of the text a person reads, so the
+   * actual side loses them before the comparison. Nothing else is touched: every visible character still has to
+   * match what the model wrote, in the same order.
+   */
+  private fun check(markdown: String, expected: String) {
+    val actual = visible(markdown).replace(MarkdownInline.ZERO_WIDTH_SPACE.toString(), "")
+    assertEquals(squash(expected), actual, markdown)
+  }
 
   @Test
   fun `generics and angle brackets survive`() {

@@ -353,12 +353,19 @@ internal class ProseHtmlView(html: String, private val metrics: ChatFeedMetrics)
     return (rowWidth - chrome).coerceAtLeast(1)
   }
 
-  /** The height the HTML takes when wrapped to [width], asked of the twin that nobody sees */
+  /**
+   * The height the HTML takes when wrapped to [width], asked of the twin that nobody sees.
+   *
+   * A width narrower than a single glyph measures no lines at all and answers zero, so the answer is never below one
+   * line of [text]'s font: prose that got a pixel of room still shows that pixel of a line. Ordinary widths measure
+   * more than that line and are answered as measured; the result stays cached per width.
+   */
   private fun heightFor(width: Int): Int {
     if (probedWidth == width) return probedHeight
     probe.font = text.font
     probe.setSize(width, Short.MAX_VALUE.toInt())
-    probedHeight = probe.preferredSize.height
+    val lineHeight = probe.getFontMetrics(text.font).height
+    probedHeight = maxOf(probe.preferredSize.height, lineHeight)
     probedWidth = width
     return probedHeight
   }
