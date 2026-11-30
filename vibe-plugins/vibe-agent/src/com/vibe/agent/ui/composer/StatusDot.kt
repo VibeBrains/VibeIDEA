@@ -26,7 +26,7 @@ import javax.swing.Timer
  * остановлен: незаметная анимация в простое всё равно будит отрисовку.
  */
 class StatusDot : JComponent() {
-  enum class State { READY, THINKING, TOOL, WAITING, ERROR }
+  enum class State { READY, THINKING, TOOL, WAITING, ERROR, INCOMPLETE }
 
   private var state = State.READY
   private var detail: String? = null
@@ -65,6 +65,7 @@ class StatusDot : JComponent() {
       State.TOOL -> t("status.tool")
       State.WAITING -> t("status.waiting")
       State.ERROR -> t("status.error")
+      State.INCOMPLETE -> t("status.incomplete")
     }
     return detail?.takeIf { it.isNotBlank() }?.let { "$base: $it" } ?: base
   }
@@ -75,6 +76,8 @@ class StatusDot : JComponent() {
     State.TOOL -> TOOL_COLOR
     State.WAITING -> WAITING_COLOR
     State.ERROR -> ERROR_COLOR
+    // Общий цвет с ошибкой: оборванный ход — тоже поломка, а различать их оттенком незачем.
+    State.INCOMPLETE -> ERROR_COLOR
   }
 
   override fun getPreferredSize(): Dimension {

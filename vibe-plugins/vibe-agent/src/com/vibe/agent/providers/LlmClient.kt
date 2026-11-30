@@ -294,6 +294,27 @@ class LlmClient(
   /** Why the last completed request's answer ended, as the provider named it; null when it named nothing. */
   fun lastStopReason(): StopReason? = lastStopReason
 
+  /**
+   * Whether the vendor's own terminal was seen on the stream in flight: `[DONE]` on the OpenAI wires,
+   * `message_stop` on Anthropic's. A terminal marker is not a [StopReason] — a vendor may close an answer
+   * without saying why — so it is remembered apart from [lastStopReason] and never turned into one.
+   */
+  @Volatile
+  private var terminalMarkerSeen = false
+
+  /**
+   * Whether the last streamed answer ended at a normal end of stream with neither a stop reason nor a terminal
+   * marker: the connection closed, but nothing on the wire said the answer was finished.
+   *
+   * Set only once the stream has ended on its own ([streamSse]), never on a failure, a stop or a retry — a broken
+   * read is an exception, not an answer that ended early — and never by a whole-body request, which has no stream.
+   */
+  @Volatile
+  private var streamEndedWithoutTerminal = false
+
+  /** True when the last successful stream ended at EOF saying neither why nor that it was done; false otherwise. */
+  fun streamEndedWithoutTerminal(): Boolean = streamEndedWithoutTerminal
+
   @Volatile private var thinking = ThinkingAccumulator()
   @Volatile private var lastThinkingKey: String? = null
   @Volatile private var lastThinkingBy: String? = null
@@ -510,6 +531,8 @@ class LlmClient(
     lastAnsweredModel = null
     lastRoutedModel = null
     lastStopReason = null
+    terminalMarkerSeen = false
+    streamEndedWithoutTerminal = false
     // The MODEL decides, falling back to the provider: one key can serve three formats (OpenCode Go: MiniMax and Qwen
     // over /v1/messages, GLM and Kimi over /v1/chat/completions, Grok and GPT over /v1/responses).
     val wire = ProvidersService.protocolFor(provider.protocol, model.protocol)
@@ -545,6 +568,9 @@ class LlmClient(
         textToolCalls = emptyList()
         unparsedToolMarkup = null
         lastStopReason = null
+        // An attempt starts with no terminal seen and no verdict about an earlier stream: a retry is a new answer
+        terminalMarkerSeen = false
+        streamEndedWithoutTerminal = false
         thinking = ThinkingAccumulator()
         lastThinkingKey = null
         lastThinkingBy = null
@@ -758,7 +784,11 @@ class LlmClient(
       return
     }
     streamSse(provider, request) { data ->
-      if (data == "[DONE]") return@streamSse
+      // `[DONE]` is the wire's own terminal: it ends the answer even when no chunk carried a `finish_reason`
+      if (data == "[DONE]") {
+        terminalMarkerSeen = true
+        return@streamSse
+      }
       val chunk = eventObject(data) ?: return@streamSse
       TokenUsage.fromOpenAiChunk(chunk)?.let { lastUsage = lastUsage.merge(it) }
       ModelEcho.fromOpenAiChunk(chunk)?.let { lastAnsweredModel = it }
@@ -963,6 +993,8 @@ class LlmClient(
       CacheDiagnostics.messageId(obj)?.let { lastMessageId = it }
       CacheDiagnostics.miss(obj)?.let { lastCacheMiss = it }
       StopReason.fromAnthropicEvent(obj)?.let { lastStopReason = it }
+      // `message_stop` closes the answer even when no `message_delta` carried a `stop_reason`
+      if (obj["type"]?.jsonPrimitive?.contentOrNull == "message_stop") terminalMarkerSeen = true
       thinking.anthropicEvent(obj)
       // Рассуждение приезжает тем же событием, но другой дельтой: без этой ветки модель молчала
       // ровно столько, сколько думала, и это выглядело как зависание.
@@ -1085,6 +1117,9 @@ class LlmClient(
           if (cancelled()) throw java.io.InterruptedIOException(STOPPED_BY_USER)
           if (line.startsWith("data:")) onData(line.removePrefix("data:").trim())
         }
+        // Here, and only here, the stream ended on its own: a break below is a failure, and a failure is not an
+        // answer that ended early. So the verdict is reached after the last line and never in the catch.
+        streamEndedWithoutTerminal = !terminalMarkerSeen && lastStopReason == null
       }
     }
     catch (e: java.io.IOException) {

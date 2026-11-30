@@ -4194,6 +4194,9 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
    * the model as a message, and a model that failed by an objective sign hands the work to the strong one ([escalate])
    */
   private fun sendToLlm(t: ChatTarget.Model, startedAt: Long, gates: GateBounce? = null) {
+    // Ход, конец которого провод не подтвердил. Живёт до `try`, потому что решается в `finally`,
+    // и не помечается ни отменой, ни исключением: там ход кончился по другой причине, и она уже названа.
+    var incompleteTurn = false
     try {
       val resolved = ProvidersService.resolve(t.provider, project.basePath) { systemLine(it, PROVIDERS, WARNING) }
       if (resolved == null) {
@@ -4321,12 +4324,23 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
           systemLine(vendorMissLine(miss), PROVIDERS, WARNING)
         }
         val stop = llmClient.lastStopReason()
-        stop?.takeIf { it.abnormal }?.let { turnNote(stopNote(it)) }
+        // Конец ответа без определённого терминального события: вендор назвал аварийную причину или провод
+        // закрылся молча. Оба случая значат, что ход мог оборваться на середине, и обычным он не считается.
+        if (stop?.abnormal == true) {
+          incompleteTurn = true
+          turnNote(stopNote(stop))
+        }
+        else if (stop == null && llmClient.streamEndedWithoutTerminal()) {
+          incompleteTurn = true
+          turnNote(t("chat.incomplete"))
+        }
         // A refusal before any tool ran: another model may answer, and nothing this one did has to be undone
         // After a tool round the files are already changed, and a model starting over would redo that work blind
         // The refusal's credit is kept only when the turn does move on: held otherwise, it would ride on an unrelated request
         if (stop != null && checkpoint.total == 0 && com.vibe.agent.resilience.FailoverPlan.shouldFailOver(stop.kind) &&
             failOver(t, stopNote(stop), startedAt) {
+              // Ход отдан другой попытке: исход решает она, а не этот finally.
+              incompleteTurn = false
               discardRefusedAnswer(t, usage)
               stop.creditToken?.let {
                 refusalCredit.set(com.vibe.agent.providers.FallbackCredit.Credit(resolved.entry.id, it, System.currentTimeMillis()))
@@ -4400,11 +4414,18 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
         // The answer stays in the thread, the gate's message after it as the person's turn: the next request carries both
         finishAgentBubble((System.currentTimeMillis() - startedAt) / 1000.0, t("chat.checkBounceLabel"))
         turnThreadId?.let { history.append(it, ChatMessageRecord(Role.USER, t("chat.gateBounceRecord"), at = nowIso(), wireText = bounce.message)) }
+        incompleteTurn = false
         sendToLlm(t, startedAt, bounce)
         return
       }
-      finishAgentBubble((System.currentTimeMillis() - startedAt) / 1000.0, t.model.id)
-      if (escalation != null && !llmCancel.get() && escalate(t, escalation, startedAt)) return
+      // Оборванный ход называет себя оборванным, а не именем модели: имя говорит, кто отвечал,
+      // и молчит о том, что ответ мог не дойти до конца.
+      finishAgentBubble((System.currentTimeMillis() - startedAt) / 1000.0,
+                        if (incompleteTurn) t("chat.incomplete") else t.model.id)
+      if (escalation != null && !llmCancel.get() && escalate(t, escalation, startedAt)) {
+        incompleteTurn = false
+        return
+      }
       if (!llmCancel.get()) runTurnEndHooks()
     }
     catch (e: java.io.InterruptedIOException) {
@@ -4432,6 +4453,9 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
     }
     finally {
       finishTurn()
+      // `busy = false` уже вернул точке READY: оборванный ход перекрывает его ПОСЛЕ закрытия хода,
+      // иначе молчание провода читалось бы как чистое завершение.
+      if (incompleteTurn) composer.setStatus(com.vibe.agent.ui.composer.StatusDot.State.INCOMPLETE)
     }
   }
 
@@ -5454,10 +5478,19 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
       appendAgentText(delta, turn)
     }
     turn.usage = llm.lastUsage()
-    llm.lastStopReason()?.takeIf { it.abnormal }?.let { feedNotice(stopNote(it)) }
-    noteModelSubstitution(model.id, llm.lastAnsweredModel())
-    val billed = com.vibe.agent.providers.ModelEcho.billedEntry(model, llm.lastAnsweredModel(), provider.models)
+    // Записано до throw: оборванный шаг всё равно оплачен, и его цена должна попасть в отчёт.
+    val answered = llm.lastAnsweredModel()
+    noteModelSubstitution(model.id, answered)
+    val billed = com.vibe.agent.providers.ModelEcho.billedEntry(model, answered, provider.models)
     turn.pricing = com.vibe.agent.providers.PriceValidity.effective(billed, java.time.LocalDate.now())
+    // Шаг, о конце которого провод молчит, не считается выполненным: следующий шаг конвейера
+    // иначе построит свою работу на недописанном ответе.
+    val stop = llm.lastStopReason()
+    if (stop?.abnormal == true) {
+      feedNotice(stopNote(stop))
+      throw IllegalStateException(stopNote(stop))
+    }
+    if (stop == null && llm.streamEndedWithoutTerminal()) throw IllegalStateException(t("chat.incomplete"))
   }
 
   /**
