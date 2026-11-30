@@ -62,23 +62,23 @@
 
 ```bash
 shasum -a 256 VibeIDEA-1.3.0-aarch64.dmg
-# __SHA256__
+# 2a11c8e2420bacddf8b506b19fd6447e7211badc1fe38095ac9d8207102a39d0
 ```
 
 **Windows (x64):** `VibeIDEA-1.3.0.exe` — обычный инсталлятор; или `VibeIDEA-1.3.0.win.zip` — распаковать куда угодно и запустить `bin\idea64.exe`.
 
 ```powershell
 Get-FileHash VibeIDEA-1.3.0.exe -Algorithm SHA256
-# __SHA256__
+# 58787b306e26f00ebf17bbfbc2d27403b560792aca9ddbab6d6555c2eef69a6f
 Get-FileHash VibeIDEA-1.3.0.win.zip -Algorithm SHA256
-# __SHA256__
+# 11948b3092e6e67e54893c88d823447d5a69cd7df8cf5b76999f4a0566811fc7
 ```
 
 **Linux (x64):** `VibeIDEA-1.3.0.tar.gz` — распаковать и запустить `bin/idea.sh`.
 
 ```bash
 sha256sum VibeIDEA-1.3.0.tar.gz
-# __SHA256__
+# 1032fa9c5c5e6b070fb5794f02ea352379c900a10ee0bf51572bf916ade6bc08
 ```
 
 **Что нужно на машине:** PHP 8.1+ и Node 18+.
