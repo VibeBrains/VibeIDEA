@@ -10,22 +10,35 @@ cd "$(dirname "$0")"
 # Версии — из pins.env, одного файла на оба скрипта: копия версии расходится не «если», а «когда»,
 # и расходится молча — обе сборки успешны, содержимое разное.
 . ./pins.env
+# Одна загрузка — один путь: curl пишет во временный файл рядом с назначением (PID в имени, чтобы
+# параллельные запуски не затирали друг друга), и только успешный ответ переименовывается в
+# назначение. Ответ с ошибкой (404, обрыв, отказ в соединении) не оставляет ни назначения, ни
+# временного файла: иначе `[ -f ]` ниже считал бы испорченный файл готовым и пропускал загрузку.
+fetch() { # fetch <url> <dest>
+  fetch_tmp="$2.part.$$"
+  if curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused -o "$fetch_tmp" "$1"; then
+    mv "$fetch_tmp" "$2"
+  else
+    rm -f "${fetch_tmp:?}"
+    return 1
+  fi
+}
 V=$LSP4IJ_V
 SHA=$LSP4IJ_SHA
-[ -f "lsp4ij-$V.zip" ] || curl -sL -o "lsp4ij-$V.zip" "https://github.com/redhat-developer/lsp4ij/releases/download/$V/lsp4ij-$V.zip"
+[ -f "lsp4ij-$V.zip" ] || fetch "https://github.com/redhat-developer/lsp4ij/releases/download/$V/lsp4ij-$V.zip" "lsp4ij-$V.zip"
 echo "$SHA  lsp4ij-$V.zip" | shasum -a 256 -c -
 rm -rf extracted && mkdir -p extracted && unzip -q "lsp4ij-$V.zip" -d extracted
 
 # --- Phpactor: PHP language server, one self-contained phar ---
 # Runs on the machine's PHP (>= 8.1). We do not ship a PHP runtime: a PHP developer without PHP
 # does not exist, and bundling one would add a second interpreter to keep patched.
-[ -f "phpactor-$PHPACTOR_V.phar" ] || curl -sL -o "phpactor-$PHPACTOR_V.phar" \
-  "https://github.com/phpactor/phpactor/releases/download/$PHPACTOR_V/phpactor.phar"
+[ -f "phpactor-$PHPACTOR_V.phar" ] || fetch \
+  "https://github.com/phpactor/phpactor/releases/download/$PHPACTOR_V/phpactor.phar" "phpactor-$PHPACTOR_V.phar"
 echo "$PHPACTOR_SHA  phpactor-$PHPACTOR_V.phar" | shasum -a 256 -c -
 mkdir -p extracted/servers && cp "phpactor-$PHPACTOR_V.phar" extracted/servers/phpactor.phar
 # MIT requires the licence text to travel with the copy — it ships next to the phar.
-[ -f "phpactor-LICENSE" ] || curl -sL -o "phpactor-LICENSE" \
-  "https://raw.githubusercontent.com/phpactor/phpactor/$PHPACTOR_V/LICENSE"
+[ -f "phpactor-LICENSE" ] || fetch \
+  "https://raw.githubusercontent.com/phpactor/phpactor/$PHPACTOR_V/LICENSE" "phpactor-LICENSE"
 cp "phpactor-LICENSE" extracted/servers/phpactor-LICENSE
 # Windows: the phar's own entry point exits when ext-posix is missing, and no Windows build of PHP
 # has it. The requirement is false — every posix call inside is guarded — so this launcher boots the
@@ -66,8 +79,8 @@ printf 'Language servers (MIT/Apache-2.0) installed from a pinned package-lock.j
 # Один пакет вместо пяти репозиториев: грамматики в нём ЧУЖИЕ, но собраны и перепроверены проектом
 # shiki, а провенанс и текст лицензии каждой лежат в его NOTICE — то есть требование MIT «текст
 # едет с копией» выполняется одним файлом, а не пятью.
-[ -f "tm-grammars-$TMGRAMMARS_V.tgz" ] || curl -sL -o "tm-grammars-$TMGRAMMARS_V.tgz" \
-  "https://registry.npmjs.org/tm-grammars/-/tm-grammars-$TMGRAMMARS_V.tgz"
+[ -f "tm-grammars-$TMGRAMMARS_V.tgz" ] || fetch \
+  "https://registry.npmjs.org/tm-grammars/-/tm-grammars-$TMGRAMMARS_V.tgz" "tm-grammars-$TMGRAMMARS_V.tgz"
 echo "$TMGRAMMARS_SHA  tm-grammars-$TMGRAMMARS_V.tgz" | shasum -a 256 -c -
 rm -rf extracted/tm-grammars && mkdir -p extracted/tm-grammars
 tar -xzf "tm-grammars-$TMGRAMMARS_V.tgz" -C extracted/tm-grammars
@@ -80,14 +93,16 @@ rm -rf extracted/tm-grammars
 # работала сразу после установки, как и переход к определению. Оба на Node — рантайм по-прежнему
 # машинный. Свой установленный адаптер остаётся сильнее нашего: каталоги пользователя
 # просматриваются раньше встроенного.
-[ -f "js-debug-dap-v$JS_DEBUG_V.tar.gz" ] || curl -sL -o "js-debug-dap-v$JS_DEBUG_V.tar.gz" \
-  "https://github.com/microsoft/vscode-js-debug/releases/download/v$JS_DEBUG_V/js-debug-dap-v$JS_DEBUG_V.tar.gz"
+[ -f "js-debug-dap-v$JS_DEBUG_V.tar.gz" ] || fetch \
+  "https://github.com/microsoft/vscode-js-debug/releases/download/v$JS_DEBUG_V/js-debug-dap-v$JS_DEBUG_V.tar.gz" \
+  "js-debug-dap-v$JS_DEBUG_V.tar.gz"
 echo "$JS_DEBUG_SHA  js-debug-dap-v$JS_DEBUG_V.tar.gz" | shasum -a 256 -c -
 rm -rf extracted/servers/dap/vibeJsDebug && mkdir -p extracted/servers/dap/vibeJsDebug
 tar -xzf "js-debug-dap-v$JS_DEBUG_V.tar.gz" -C extracted/servers/dap/vibeJsDebug
 
-[ -f "php-debug-$PHP_DEBUG_V.vsix" ] || curl -sL -o "php-debug-$PHP_DEBUG_V.vsix" \
-  "https://github.com/xdebug/vscode-php-debug/releases/download/v$PHP_DEBUG_V/php-debug-$PHP_DEBUG_V.vsix"
+[ -f "php-debug-$PHP_DEBUG_V.vsix" ] || fetch \
+  "https://github.com/xdebug/vscode-php-debug/releases/download/v$PHP_DEBUG_V/php-debug-$PHP_DEBUG_V.vsix" \
+  "php-debug-$PHP_DEBUG_V.vsix"
 echo "$PHP_DEBUG_SHA  php-debug-$PHP_DEBUG_V.vsix" | shasum -a 256 -c -
 # vsix — это zip; в IDE нужен ТОЛЬКО extension/, остальное (иконки маркетплейса, манифест
 # расширения VS Code) не нужно и весит. Распаковываем целиком во временный каталог и переносим
@@ -115,17 +130,17 @@ for pair in "osx-aarch64:$SHERPA_NATIVE_OSX_AARCH64_SHA" "win-x64:$SHERPA_NATIVE
   platform=${pair%%:*}
   sha=${pair#*:}
   jar="sherpa-onnx-native-lib-$platform-$SHERPA_ONNX_V.jar"
-  [ -f "$jar" ] || curl -sL -o "$jar" "$SHERPA_BASE/$jar"
+  [ -f "$jar" ] || fetch "$SHERPA_BASE/$jar" "$jar"
   echo "$sha  $jar" | shasum -a 256 -c -
   mkdir -p "extracted/sherpa-onnx/$platform"
   unzip -q -j -o "$jar" "sherpa-onnx/native/$platform/*" -d "extracted/sherpa-onnx/$platform"
 done
 # Apache-2.0 and MIT both want their text next to the copy: it ships in every platform folder
-[ -f "sherpa-onnx-LICENSE" ] || curl -sL -o "sherpa-onnx-LICENSE" \
-  "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$SHERPA_ONNX_V/LICENSE"
+[ -f "sherpa-onnx-LICENSE" ] || fetch \
+  "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$SHERPA_ONNX_V/LICENSE" "sherpa-onnx-LICENSE"
 echo "$SHERPA_LICENSE_SHA  sherpa-onnx-LICENSE" | shasum -a 256 -c -
-[ -f "onnxruntime-LICENSE" ] || curl -sL -o "onnxruntime-LICENSE" \
-  "https://raw.githubusercontent.com/microsoft/onnxruntime/v$ONNXRUNTIME_V/LICENSE"
+[ -f "onnxruntime-LICENSE" ] || fetch \
+  "https://raw.githubusercontent.com/microsoft/onnxruntime/v$ONNXRUNTIME_V/LICENSE" "onnxruntime-LICENSE"
 echo "$ONNXRUNTIME_LICENSE_SHA  onnxruntime-LICENSE" | shasum -a 256 -c -
 for platform in osx-aarch64 win-x64; do
   cp sherpa-onnx-LICENSE onnxruntime-LICENSE "extracted/sherpa-onnx/$platform/"
