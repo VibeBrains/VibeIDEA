@@ -27,7 +27,7 @@ have_identity() {
 
 create_identity() {
   if have_identity; then
-    say "Удостоверение «$IDENTITY» уже есть — создавать нечего."
+    say "Удостоверение «${IDENTITY}» уже есть — создавать нечего."
     return 0
   fi
   mkdir -p "$KEY_DIR"
@@ -52,7 +52,7 @@ create_identity() {
   # и сертификат действует только для этого пользователя — ровно то, что нужно своей машине.
   security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$cert"
   if have_identity; then
-    say "✓ Удостоверение «$IDENTITY» готово. Теперь сборки подписываются им."
+    say "✓ Удостоверение «${IDENTITY}» готово. Теперь сборки подписываются им."
   else
     say "✖ Удостоверение не появилось в списке codesigning. Проверьте: security find-identity -v -p codesigning"
     exit 1
@@ -80,7 +80,7 @@ layout() {
 sign_dmg() {
   local dmg="${1:-}"
   [ -f "$dmg" ] || { say "✖ нет такого образа: $dmg"; exit 1; }
-  have_identity || { say "✖ нет удостоверения «$IDENTITY» — сперва: $0 identity"; exit 1; }
+  have_identity || { say "✖ нет удостоверения «${IDENTITY}» — сперва: $0 identity"; exit 1; }
 
   local work mount rw
   work="$(mktemp -d)"
@@ -126,7 +126,7 @@ sign_dmg() {
   hdiutil convert "$rw" -format ULFO -imagekey lzfse-level=9 -o "$signed" -quiet
   mv "$signed" "$dmg"
   rm -rf "$work"
-  say "✓ образ подписан удостоверением «$IDENTITY»: $dmg"
+  say "✓ образ подписан удостоверением «${IDENTITY}»: $dmg"
 }
 
 case "${1:-}" in
