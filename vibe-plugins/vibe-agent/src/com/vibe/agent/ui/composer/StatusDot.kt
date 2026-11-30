@@ -76,7 +76,7 @@ class StatusDot : JComponent() {
     State.TOOL -> TOOL_COLOR
     State.WAITING -> WAITING_COLOR
     State.ERROR -> ERROR_COLOR
-    // Общий цвет с ошибкой: оборванный ход — тоже поломка, а различать их оттенком незачем.
+    // The same color as an error keeps the incomplete state visible without another theme token.
     State.INCOMPLETE -> ERROR_COLOR
   }
 

@@ -4194,8 +4194,8 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
    * the model as a message, and a model that failed by an objective sign hands the work to the strong one ([escalate])
    */
   private fun sendToLlm(t: ChatTarget.Model, startedAt: Long, gates: GateBounce? = null) {
-    // Ход, конец которого провод не подтвердил. Живёт до `try`, потому что решается в `finally`,
-    // и не помечается ни отменой, ни исключением: там ход кончился по другой причине, и она уже названа.
+    // The wire did not confirm the end of the turn. This lives outside `try` for `finally`.
+    // Cancellation and exceptions already have their own outcome.
     var incompleteTurn = false
     try {
       val resolved = ProvidersService.resolve(t.provider, project.basePath) { systemLine(it, PROVIDERS, WARNING) }
@@ -4324,8 +4324,7 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
           systemLine(vendorMissLine(miss), PROVIDERS, WARNING)
         }
         val stop = llmClient.lastStopReason()
-        // Конец ответа без определённого терминального события: вендор назвал аварийную причину или провод
-        // закрылся молча. Оба случая значат, что ход мог оборваться на середине, и обычным он не считается.
+        // An abnormal stop reason or a silent EOF can leave the answer incomplete.
         if (stop?.abnormal == true) {
           incompleteTurn = true
           turnNote(stopNote(stop))
@@ -4339,7 +4338,7 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
         // The refusal's credit is kept only when the turn does move on: held otherwise, it would ride on an unrelated request
         if (stop != null && checkpoint.total == 0 && com.vibe.agent.resilience.FailoverPlan.shouldFailOver(stop.kind) &&
             failOver(t, stopNote(stop), startedAt) {
-              // Ход отдан другой попытке: исход решает она, а не этот finally.
+              // The replacement attempt owns the outcome now.
               incompleteTurn = false
               discardRefusedAnswer(t, usage)
               stop.creditToken?.let {
@@ -4418,8 +4417,7 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
         sendToLlm(t, startedAt, bounce)
         return
       }
-      // Оборванный ход называет себя оборванным, а не именем модели: имя говорит, кто отвечал,
-      // и молчит о том, что ответ мог не дойти до конца.
+      // Name the incomplete outcome instead of showing only the model name.
       finishAgentBubble((System.currentTimeMillis() - startedAt) / 1000.0,
                         if (incompleteTurn) t("chat.incomplete") else t.model.id)
       if (escalation != null && !llmCancel.get() && escalate(t, escalation, startedAt)) {
@@ -4453,8 +4451,7 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
     }
     finally {
       finishTurn()
-      // `busy = false` уже вернул точке READY: оборванный ход перекрывает его ПОСЛЕ закрытия хода,
-      // иначе молчание провода читалось бы как чистое завершение.
+      // `busy = false` restores READY, so apply the incomplete outcome after the turn closes.
       if (incompleteTurn) composer.setStatus(com.vibe.agent.ui.composer.StatusDot.State.INCOMPLETE)
     }
   }
@@ -5478,13 +5475,12 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
       appendAgentText(delta, turn)
     }
     turn.usage = llm.lastUsage()
-    // Записано до throw: оборванный шаг всё равно оплачен, и его цена должна попасть в отчёт.
+    // Record the paid partial answer before throwing.
     val answered = llm.lastAnsweredModel()
     noteModelSubstitution(model.id, answered)
     val billed = com.vibe.agent.providers.ModelEcho.billedEntry(model, answered, provider.models)
     turn.pricing = com.vibe.agent.providers.PriceValidity.effective(billed, java.time.LocalDate.now())
-    // Шаг, о конце которого провод молчит, не считается выполненным: следующий шаг конвейера
-    // иначе построит свою работу на недописанном ответе.
+    // Do not let the next pipeline step build on an incomplete answer.
     val stop = llm.lastStopReason()
     if (stop?.abnormal == true) {
       feedNotice(stopNote(stop))
