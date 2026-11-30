@@ -753,9 +753,12 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
   }
 
   private fun rebuildTargets() {
+    // The target on screen is kept as an object BEFORE the list changes hands: a rebuilt list holds
+    // fresh ChatTarget instances, and the fallback line must name exactly what the person had.
+    val previous = target
     targets = buildTargets()
     val wanted = desiredTargetId
-      ?: target?.id
+      ?: previous?.id
       ?: history.get(currentThreadId)?.state?.targetId
       ?: VibeChatSettings.rememberedTarget(project)?.let { t ->
         val model = VibeChatSettings.rememberedModel(project)
@@ -765,9 +768,44 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
     // A fallback pick must not overwrite the thread's saved choice: keep wanting the real one
     // until the async model catalogs bring it (fetchProviderModels re-runs this).
     desiredTargetId = if (found == null) wanted else null
-    val selected = found ?: targets.firstOrNull()
-    modelPicker.setTargets(targets, selected)
-    selectTarget(selected, persistToThread = found != null)
+    // A want that resolved beats the shown one (that is the switch the person asked for); otherwise
+    // the decision is made about the target that was actually on screen.
+    val remembered = found ?: previous
+    when (val fallback = com.vibe.agent.ui.composer.resolveTarget(remembered, targets) { it.id }) {
+      is com.vibe.agent.ui.composer.TargetFallback.Initial -> {
+        modelPicker.setTargets(targets, fallback.selected)
+        selectTarget(fallback.selected, persistToThread = found != null)
+      }
+      is com.vibe.agent.ui.composer.TargetFallback.Kept -> {
+        modelPicker.setTargets(targets, fallback.previous)
+        selectTarget(fallback.previous, persistToThread = found != null)
+      }
+      is com.vibe.agent.ui.composer.TargetFallback.Empty -> {
+        modelPicker.setTargets(targets, null)
+        selectTarget(null, persistToThread = false)
+      }
+      is com.vibe.agent.ui.composer.TargetFallback.FellBack -> {
+        modelPicker.setTargets(targets, fallback.selected)
+        // The thread keeps its own choice: what is shown instead of it is not written into ThreadState.
+        selectTarget(fallback.selected, persistToThread = false)
+        systemLine(t("chat.targetFallback",
+          "provider" to fallback.previous.providerTag(),
+          "previous" to fallback.previous.fallbackLabel(),
+          "chosen" to fallback.selected.fallbackLabel()), PROVIDERS, WARNING, page = SettingsPage.PROVIDERS)
+      }
+    }
+  }
+
+  /** The id (and name) of what a target stands on: the provider for a model, the agent itself for ACP. */
+  private fun ChatTarget.providerTag(): String = when (this) {
+    is ChatTarget.Agent -> config.name
+    is ChatTarget.Model -> "${provider.id} (${provider.name})"
+  }
+
+  /** The label the model picker shows for a target — the same wording the landing line uses. */
+  private fun ChatTarget.fallbackLabel(): String = when (this) {
+    is ChatTarget.Agent -> label
+    is ChatTarget.Model -> "${provider.name}:${model.name}"
   }
 
   private fun selectTargetById(id: String?) {

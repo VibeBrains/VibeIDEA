@@ -4,7 +4,8 @@ package com.vibe.agent.ui.composer
 /**
  * What a remembered choice becomes once the list it came from is rebuilt.
  * The first build has nothing remembered; a rebuild keeps the same item when it is still listed, degrades to the
- * first item when it is gone, and admits an empty list only when there was nothing to keep.
+ * first item when it is gone, and reports [Empty] only when something WAS remembered and the list came back empty.
+ * With nothing remembered an empty list is [Initial] with a null [Initial.selected]: nothing could have been lost.
  */
 internal sealed interface TargetFallback<out T> {
   /** No previous choice; [selected] is the first offer, or null when there is none. */
