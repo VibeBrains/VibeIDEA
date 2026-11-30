@@ -117,6 +117,8 @@ SEED_ROOT = 'vibe-plugins/vibe-agent/resources/vibeDefaults/'
 # Профили внешнего исполнителя навыка brigadier: их читает worker.sh навыка, а не IDE, и
 # контракт их полей живёт в README навыка. Наши парсеры настроек их не разбирают и не должны.
 WORKER_PROFILES = 'skills/brigadier/worker/'
+# Eval data has its own runner, not IDE config: `should`/`shouldNot` are test cases, not settings.
+EVAL_SEGMENT = '/evals/'
 PRODUCTS_FILE = SEED_ROOT + 'products.json'
 
 
@@ -206,12 +208,17 @@ def check_seeds():
     orphans = {}
     seen = set()
     free_form_hit = set()
+    evals_hit = 0
     nobody = seeded_to_nobody()
     for path in SEEDS:
         name = path.split('/')[-1]
         if name in SERVICE_FILES or path[len(SEED_ROOT):] in nobody:
             continue
         if path[len(SEED_ROOT):].startswith(WORKER_PROFILES):
+            continue
+        # Eval data has its own runner, not IDE config.
+        if EVAL_SEGMENT in '/' + path[len(SEED_ROOT):]:
+            evals_hit += 1
             continue
         # docs/ и tools/ набора в проекты не засеваются (вне реестра versions.json): это мануалы и утилиты, не настройки
         if path[len(SEED_ROOT):].startswith(('docs/', 'tools/')):
@@ -259,6 +266,11 @@ def check_seeds():
         problems += 1
         print('ОШИБКА: файл «%s» назван свободным в FREE_FORM_FILES, но в наборе его нет' % name)
         print('        Исключение мёртвое: переименуйте его вслед за файлом или удалите строку.')
+    # Guard against stale exclusion: no evals file found means the segment no longer matches anything.
+    if not evals_hit:
+        problems += 1
+        print('ОШИБКА: в наборе нет ни одного файла с сегментом «%s» в пути' % EVAL_SEGMENT)
+        print('        Исключение мёртвое: переименуйте его вслед за файлами эвалов или удалите строку.')
     return problems, len(seen)
 
 
