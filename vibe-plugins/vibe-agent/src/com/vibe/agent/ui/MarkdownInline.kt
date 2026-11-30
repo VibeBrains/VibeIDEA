@@ -13,6 +13,14 @@ package com.vibe.agent.ui
  * untrusted text: an answer containing `<img src=x onerror=…>` must render as those characters, not
  * as markup Swing's HTML view will try to honour. Markdown is applied only to already-escaped text,
  * so nothing a model writes can become a tag.
+ *
+ * **Break opportunities are added LAST, to the finished fragment** — see [breakLongRuns]. Swing's
+ * HTML 3.2 view has neither `overflow-wrap` nor `word-break`: a URL, an identifier or a code span
+ * with no space in it is laid out as ONE line wider than the bubble, and the right edge of the
+ * answer is cut off. The feed tracks the viewport width and never scrolls sideways, so the part that
+ * did not fit is simply not shown. A zero-width space is the only break opportunity this renderer
+ * can hand the view: it draws nothing, it leaves every visible character where it was, and the line
+ * breaker wraps on it.
  */
 object MarkdownInline {
   /** Prose longer than this is left as plain text: Swing's HTML view gets slow, and a wall of text gains nothing. */
@@ -82,7 +90,74 @@ object MarkdownInline {
         "<code style='background:#00000018'>" + code + "</code>",
       )
     }
-    return result
+    // LAST, on the finished fragment: the markup is already in place, so a break can never land
+    // inside a tag, an entity or a placeholder, and code spans — the worst offenders — are already
+    // there and get their breaks here too.
+    return breakLongRuns(result)
+  }
+
+  /**
+   * Puts a zero-width space into every run the line breaker would otherwise have to render as one piece.
+   *
+   * A run is a stretch of the fragment with no whitespace in it. Two rules put a break into it:
+   * - after a separator that may safely end a piece — `/`, `\\`, `.`, `-`, `_`, `:`, `=`, `?`, `&`,
+   *   `#`, `%`, `@`, `+`, `~`, `|`, `,`, `;`, `(`, `[`, `{` — but only once the piece is long
+   *   enough for the break to be a real gain ([MIN_BREAK_RUN]);
+   * - with no separator at all, after [HARD_RUN_LIMIT] characters, the only way to make a single
+   *   long identifier fit.
+   *
+   * Tags are copied whole and an entity counts as one visible character, so `&lt;` is never split
+   * into `&l` + `t;` and a link's `href` is never touched. The inserted characters are invisible
+   * and add nothing to what a person reads; a copy of the text keeps them, which is the price of a
+   * view with no other way to wrap.
+   */
+  internal fun breakLongRuns(html: String): String {
+    val out = StringBuilder(html.length + html.length / 8)
+    var run = 0
+    var i = 0
+    while (i < html.length) {
+      val c = html[i]
+      when {
+        c == '<' -> {
+          // A tag takes no room of its own: copied whole, and it does not end a run, so a long word
+          // split by <b>…</b> is still measured as one word
+          val end = html.indexOf('>', i)
+          val stop = if (end < 0) html.length else end + 1
+          out.append(html, i, stop)
+          i = stop
+        }
+        c == '&' -> {
+          // Escaping ran first, so every `&` here opens an entity: it is one character, not eight
+          val semicolon = html.indexOf(';', i)
+          val stop = if (semicolon > i && semicolon - i <= MAX_ENTITY_CHARS) semicolon + 1 else -1
+          if (stop > 0) {
+            out.append(html, i, stop)
+            i = stop
+          }
+          else {
+            out.append(c)
+            i++
+          }
+          run++
+          if (run >= HARD_RUN_LIMIT) { out.append(ZERO_WIDTH_SPACE); run = 0 }
+        }
+        c.isWhitespace() -> {
+          out.append(c)
+          run = 0
+          i++
+        }
+        else -> {
+          out.append(c)
+          run++
+          i++
+          if (run >= HARD_RUN_LIMIT || (run >= MIN_BREAK_RUN && c in BREAK_AFTER)) {
+            out.append(ZERO_WIDTH_SPACE)
+            run = 0
+          }
+        }
+      }
+    }
+    return out.toString()
   }
 
   internal fun escape(text: String): String = text
@@ -111,4 +186,24 @@ object MarkdownInline {
   // anything a model wrote.
   private const val CODE_PLACEHOLDER_OPEN = "\u0000code"
   private const val CODE_PLACEHOLDER_CLOSE = "\u0000"
+
+  /** The only break opportunity Swing's HTML view understands: invisible, and the line breaker wraps on it. */
+  internal const val ZERO_WIDTH_SPACE = '\u200B'
+
+  /**
+   * A piece shorter than this keeps its line: ordinary prose, `a/b` and short generics must read and
+   * compare exactly as written, and a break there would buy nothing.
+   */
+  private const val MIN_BREAK_RUN = 16
+
+  /** No run goes longer than this without a break, separator or not — this is what makes a long identifier fit. */
+  private const val HARD_RUN_LIMIT = 32
+
+  /** `&#123;` is the longest entity the escaper produces; anything longer is not one and is read as text. */
+  private const val MAX_ENTITY_CHARS = 10
+
+  /** Separators that may end a piece: a URL, a path or a dotted name wraps after them and still reads right. */
+  private val BREAK_AFTER: Set<Char> = setOf(
+    '/', '\\', '.', '-', '_', ':', '=', '?', '&', '#', '%', '@', '+', '~', '|', ',', ';', '(', '[', '{',
+  )
 }
