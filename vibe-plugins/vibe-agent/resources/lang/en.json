@@ -361,6 +361,7 @@
   "chat.strip.noChanges": "No files changed",
   "chat.strip.rejectAll": "Reject every change the agent made",
   "chat.strip.showChanges": "Show the changed files",
+  "chat.targetFallback": "the provider {provider} of the previous model {previous} is unavailable; {chosen} is shown for now; the thread's saved choice is unchanged",
   "chat.targetNotHere": "this tab asks for {wanted} — it is not in the model list yet; until it is, the turn goes to {instead}",
   "chat.terminal": "terminal",
   "chat.terminal.disabled": "terminal execution is disabled (Settings → Tools → VibeIDEA → Agent)",

@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /**
  * A remembered target survives a rebuild while it is still offered, falls back to the first offer when it is gone,
@@ -12,7 +13,7 @@ import kotlin.test.assertNull
  * Decided on plain values, so no IDE fixture and no provider catalog are involved
  */
 class TargetFallbackTest {
-  private data class Target(val provider: String)
+  private data class Target(val provider: String, val label: String = "")
 
   private val kimi = Target("kimi")
   private val kimiCode = Target("kimi-code")
@@ -34,6 +35,15 @@ class TargetFallbackTest {
   @Test
   fun `a previous choice still listed is kept`() {
     assertEquals(TargetFallback.Kept(kimiCode), resolve(previous = kimiCode, targets = listOf(kimi, kimiCode)))
+  }
+
+  @Test
+  fun `a kept choice is the rebuilt target under the same id, not the remembered object`() {
+    val wasShown = Target("kimi-code", label = "Kimi Code")
+    val rebuilt = Target("kimi-code", label = "Kimi Code 2")
+    val kept = assertIs<TargetFallback.Kept<Target>>(resolve(previous = wasShown, targets = listOf(kimi, rebuilt)))
+    assertSame(rebuilt, kept.selected)
+    assertEquals("Kimi Code 2", kept.selected.label)
   }
 
   @Test

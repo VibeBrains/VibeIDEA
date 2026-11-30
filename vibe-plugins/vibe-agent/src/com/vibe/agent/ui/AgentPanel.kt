@@ -777,8 +777,8 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
         selectTarget(fallback.selected, persistToThread = found != null)
       }
       is com.vibe.agent.ui.composer.TargetFallback.Kept -> {
-        modelPicker.setTargets(targets, fallback.previous)
-        selectTarget(fallback.previous, persistToThread = found != null)
+        modelPicker.setTargets(targets, fallback.selected)
+        selectTarget(fallback.selected, persistToThread = found != null)
       }
       is com.vibe.agent.ui.composer.TargetFallback.Empty -> {
         modelPicker.setTargets(targets, null)

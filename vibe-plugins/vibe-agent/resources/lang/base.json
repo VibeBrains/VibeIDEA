@@ -361,6 +361,7 @@
   "chat.strip.noChanges": "Нет файлов с изменениями",
   "chat.strip.rejectAll": "Отклонить все правки агента",
   "chat.strip.showChanges": "Показать изменённые файлы",
+  "chat.targetFallback": "провайдер {provider} прежней модели {previous} недоступен; временно показана {chosen}; сохранённый выбор треда не изменён",
   "chat.targetNotHere": "вкладка просит {wanted} — его ещё нет в списке моделей; пока ход уйдёт в {instead}",
   "chat.terminal": "терминал",
   "chat.terminal.disabled": "исполнение терминала выключено (Settings → Tools → VibeIDEA → Агент)",
