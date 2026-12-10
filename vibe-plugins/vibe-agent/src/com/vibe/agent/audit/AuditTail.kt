@@ -2,7 +2,7 @@
 package com.vibe.agent.audit
 
 /**
- * Reading `.vibe/audit.jsonl` as it grows, instead of re-reading it whole.
+ * Reading `.vibe/local/audit.jsonl` as it grows, instead of re-reading it whole.
  *
  * The log rotates at ten megabytes, and a viewer that re-reads the file on every tick would spend
  * more time parsing than the agent spends working. So the panel remembers where it stopped and asks

@@ -15,7 +15,7 @@ import com.intellij.ide.util.PropertiesComponent
 object VibeAgentSettings {
   // --- hooks (.vibe/hooks.json) ---
   const val DEFAULT_HOOKS_ENABLED = false
-  // --- audit (.vibe/audit.jsonl) ---
+  // --- audit (.vibe/local/audit.jsonl) ---
   const val DEFAULT_AUDIT_ENABLED = false
   const val DEFAULT_AUDIT_ROTATION_MB = 10
   const val MIN_AUDIT_ROTATION_MB = 1

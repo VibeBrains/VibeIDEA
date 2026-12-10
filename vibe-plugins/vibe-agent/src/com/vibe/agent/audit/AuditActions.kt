@@ -18,7 +18,7 @@ import javax.swing.JComponent
 import javax.swing.JTextArea
 
 /**
- * Command-palette actions over `.vibe/audit.jsonl`: view the recent tail, export
+ * Command-palette actions over `.vibe/local/audit.jsonl`: view the recent tail, export
  * the whole log, and erase it (GDPR). A standalone [AuditLog] instance is enough —
  * read/export/delete all address the same file path regardless of which panel wrote it.
  */
