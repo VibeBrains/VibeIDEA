@@ -57,6 +57,7 @@
 - [references/vibeideUxParity.md](references/vibeideUxParity.md) — поведенческие спеки экранов VibeIDE (эталон UX-паритета волн A/B/C).
 - [references/spotifyPortalAiPlugins.md](references/spotifyPortalAiPlugins.md) — разбор маркетплейса плагинов Spotify Portal (11.09.2026): что взять — отказ хука в чужом формате, проверка ответившей модели, правила навыков с побочными эффектами, эвалы навыков; что не брать и почему.
 - [references/aiAgentsForBeginners.md](references/aiAgentsForBeginners.md) — разбор курса Microsoft «AI Agents for Beginners» (09.12.2026): сверка 18 тем с кодом и набором, что взять — рамка `<external_content>`, каталог «угроза → защита», red-team; что не брать и почему.
+- [references/harnessTaxAndUnhobbling.md](references/harnessTaxAndUnhobbling.md) — разбор статьи HarnessTax и поста «Unhobbling agent harnesses» (15.12.2026): сверка выводов про цену обвязки с кодом прямого чата, что взять — пределы хода для модели, инструмент «сообщить о проблеме среды», нижняя граница упаковки; что не брать и почему.
 - [knowledge/README.md](knowledge/README.md) — база знаний: индекс обязателен, запись без строки в индексе не существует.
 - [../../FORK_CHANGES.md](../../FORK_CHANGES.md) — реестр отклонений от апстрима + плейбук синка.
 - [../../CLAUDE.md](../../CLAUDE.md) — специфика проекта для сессий Claude.
