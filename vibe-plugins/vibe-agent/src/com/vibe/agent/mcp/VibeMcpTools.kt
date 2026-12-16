@@ -54,6 +54,7 @@ class VibeMcpTools(private val projectProvider: () -> Project? = { ProjectManage
       McpProtocol.TOOL_SYMBOL_USAGES -> symbolUsages(project, arguments)
       McpProtocol.TOOL_DECISIONS_SEARCH -> decisionsSearch(project, arguments)
       McpProtocol.TOOL_DECISIONS_RECORD -> decisionsRecord(project, arguments)
+      McpProtocol.TOOL_REPORT_PROBLEM -> reportProblem(project, arguments)
       McpProtocol.TOOL_OPEN_FILE -> openFile(project)
       McpProtocol.TOOL_READ_FILE -> readFile(project, arguments)
       McpProtocol.TOOL_IDE_INFO -> ideInfo(project)
@@ -130,6 +131,29 @@ class VibeMcpTools(private val projectProvider: () -> Project? = { ProjectManage
     val path = store.write(decision, com.vibe.agent.i18n.VibeI18n.t("decisions.index.header"))
       ?: return McpServer.Tools.Result("не удалось записать решение в ${store.folder()}", isError = true)
     return McpServer.Tools.Result("Решение ${decision.number} записано: $path")
+  }
+
+  /**
+   * What stands in the way of the work — one warning line in the chat journal
+   *
+   * For a run with nobody to ask. Without such a line an agent that hits a broken environment either walks
+   * around it in silence or invents a result, and the person learns of the breakage from its consequences.
+   * The agent's text is data: it is stored as said and cut to [PROBLEM_CHARS]; the journal joins repeats.
+   */
+  private fun reportProblem(project: Project, arguments: JsonObject): McpServer.Tools.Result {
+    val problem = string(arguments, "problem") ?: return McpServer.Tools.Result("нужен аргумент problem", isError = true)
+    return try {
+      com.vibe.agent.journal.ChatJournalService.getInstance(project).append(
+        com.vibe.agent.journal.JournalInput(
+          com.vibe.agent.journal.JournalCategory.AGENTS,
+          com.vibe.agent.journal.JournalLevel.WARNING,
+          com.vibe.agent.i18n.VibeI18n.t("journal.agentProblem", "problem" to problem.take(PROBLEM_CHARS)),
+        ))
+      McpServer.Tools.Result("Предупреждение записано в журнал чата. Дальше действуй по обстоятельствам: обходил — иди обходным путём, обойти нельзя — скажи, что не сделано.")
+    }
+    catch (e: Exception) {
+      McpServer.Tools.Result("не удалось записать предупреждение: ${e.message}", isError = true)
+    }
   }
 
   /**
@@ -556,6 +580,9 @@ class VibeMcpTools(private val projectProvider: () -> Project? = { ProjectManage
   }
 
   internal companion object {
+    /** Two sentences are enough; nobody reads a stream of text in a warning. */
+    private const val PROBLEM_CHARS = 1_000
+
     /** Строится ли граф прямо сейчас: иначе каждый вопрос без графа запускал бы своё сканирование. */
     private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
 

@@ -80,6 +80,37 @@ class ToolLoopCheckpointTest {
   }
 
   @Test
+  fun `the budget marker names the rounds left, the next question and the tokens spent`() {
+    val checkpoint = ToolLoopCheckpoint(every = 25, autopilot = false, maxTokens = 0)
+    checkpoint.afterRound(read, 4_200)
+    val marker = checkpoint.budgetMarker(4_200)
+    assertTrue("199 tool rounds left" in marker, marker)
+    assertTrue("in 24 working rounds" in marker, marker)
+    assertTrue("4200 tokens spent" in marker, marker)
+  }
+
+  @Test
+  fun `the budget marker says nobody is asked when the checkpoints are off`() {
+    val checkpoint = ToolLoopCheckpoint(every = 0, autopilot = false, maxTokens = 0, hardLimit = 10)
+    checkpoint.afterRound(read, 0)
+    val marker = checkpoint.budgetMarker(0)
+    assertTrue("9 tool rounds left" in marker, marker)
+    assertTrue("Nobody is asked" in marker, marker)
+  }
+
+  @Test
+  fun `the autopilot is told it goes on by itself only within the stretch since the person's last yes`() {
+    val within = ToolLoopCheckpoint(every = 1, autopilot = true, maxTokens = 1_000)
+    within.afterRound(read, 900)
+    within.personAgreed(900)
+    assertTrue("goes on by itself while the stretch stays under 1000 tokens" in within.budgetMarker(1_500))
+
+    val past = ToolLoopCheckpoint(every = 1, autopilot = true, maxTokens = 1_000)
+    past.afterRound(read, 1_000)
+    assertTrue("The person is asked" in past.budgetMarker(1_000))
+  }
+
+  @Test
   fun `the stop marker tells the model the task is unfinished and names the rounds`() {
     val marker = ToolLoopCheckpoint.stoppedMarker(25)
     assertTrue("25 tool rounds" in marker)

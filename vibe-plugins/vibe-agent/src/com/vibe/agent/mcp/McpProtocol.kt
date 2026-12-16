@@ -92,6 +92,7 @@ object McpProtocol {
   const val TOOL_RUN = "vibe_run_agent"
   const val TOOL_DECISIONS_SEARCH = "vibe_decisions_search"
   const val TOOL_DECISIONS_RECORD = "vibe_decisions_record"
+  const val TOOL_REPORT_PROBLEM = "vibe_report_problem"
   const val TOOL_CORPUS_SEARCH = "vibe_corpus_search"
   const val TOOL_SYMBOL_USAGES = "vibe_symbol_usages"
   const val TOOL_OPEN_FILE = "vibe_open_file"
@@ -141,6 +142,9 @@ object McpProtocol {
     TOOL_DOCS_SEARCH to Risk.READ,
     TOOL_DECISIONS_SEARCH to Risk.READ,
     TOOL_DECISIONS_RECORD to Risk.WRITE,
+    // Writes one line of the chat journal and no project file. It exists for a run with nobody to ask: a question
+    // before it would make the tool useless in exactly the run that needs it.
+    TOOL_REPORT_PROBLEM to Risk.READ,
     TOOL_WRITE_FILE to Risk.WRITE,
     TOOL_REPLACE_IN_FILE to Risk.WRITE,
     TOOL_RUN_COMMAND to Risk.EXECUTE,
@@ -475,6 +479,24 @@ object McpProtocol {
           add(kotlinx.serialization.json.JsonPrimitive("chosen"))
           add(kotlinx.serialization.json.JsonPrimitive("why"))
         }
+      },
+    ),
+    Tool(
+      name = TOOL_REPORT_PROBLEM,
+      title = "Сообщить о проблеме среды",
+      description = "Записать в журнал чата предупреждение о том, что мешает работе: нет файла или папки, не работает " +
+                    "ключ, инструмент падает без ошибки, инструкция невыполнима. Человек увидит его в журнале со значком " +
+                    "в шапке. Звать, когда спросить некому — автономный ход, — и после того, как обход уже попробован. " +
+                    "Одно предупреждение на одну проблему: повтор того же текста счётчиком, а не новой строкой.",
+      schema = buildJsonObject {
+        put("type", "object")
+        putJsonObject("properties") {
+          putJsonObject("problem") {
+            put("type", "string")
+            put("description", "Что мешает, одним-двумя предложениями: что делали, что ожидали, что вышло")
+          }
+        }
+        putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("problem")) }
       },
     ),
   )

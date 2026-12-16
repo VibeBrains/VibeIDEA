@@ -155,7 +155,12 @@ object VibeAgentSettings {
   /** Zero never asks: the turn runs until the model answers in words or the hard limit ends it */
   const val MIN_DIRECT_TOOL_CHECKPOINT_ROUNDS = 0
   const val MAX_DIRECT_TOOL_CHECKPOINT_ROUNDS = com.vibe.agent.providers.ToolLoopCheckpoint.HARD_LIMIT
-  const val MIN_COMPACT_TRIGGER_PERCENT = 50
+  /**
+   * The floor of the fold trigger. A fold too early lands in the window again at once, and a run then folds over
+   * and over: each fold is a summary and a fresh cache (HarnessTax, arXiv 2612.05657: a trigger at half the window
+   * made runs costlier and less accurate, a late one cost nothing). 60–70 % lies between the measured points.
+   */
+  const val MIN_COMPACT_TRIGGER_PERCENT = 70
   const val MAX_COMPACT_TRIGGER_PERCENT = 95
   const val MIN_COMPACT_TARGET_PERCENT = 20
   const val MAX_COMPACT_TARGET_PERCENT = 80

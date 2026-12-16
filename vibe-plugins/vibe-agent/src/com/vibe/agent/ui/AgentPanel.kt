@@ -4394,6 +4394,9 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
         // The round is kept with the turn, then the work goes to the strong model, not round after futile round here
         if (escalation != null) break
         if (llmCancel.get() || !passCheckpoint(checkpoint.afterRound(calls, spent()), checkpoint, ::spent)) break
+        // The limits are named before the next round, not after the turn has died on them. A user line, as the
+        // request to call the tools properly is: it follows the tool results on every wire.
+        request = request + ChatMessage("user", checkpoint.budgetMarker(spent()))
       }
       // The gates of an agent's turn, over what this model's tools wrote: a refusal comes back to it as a message
       var bounce: GateBounce? = null
@@ -6043,6 +6046,16 @@ class AgentPanel(private val project: Project) : com.vibe.agent.http.VibeAgentGa
     appendLine(PipelinesFile.RETURN_CONTRACT)
     appendLine(t("pipeline.step.task", "task" to step.task))
     step.acceptance?.let { appendLine(t("pipeline.step.acceptance", "acceptance" to it)) }
+    // A judge against the brief reads the description inside the brief; any other step starts clean and
+    // would never see the rules the person wrote for the whole run.
+    if (!step.againstBrief) run.pipeline.description?.takeIf { it.isNotBlank() }?.let { appendLine(t("pipeline.step.rules", "rules" to it)) }
+    // The step's own ceilings, named to the step: an agent that does not know them cannot pace its work by them
+    if (step.model == null && com.vibe.agent.pipelines.StepLimits.any(step)) {
+      val limits = listOfNotNull(
+        step.maxTokens?.takeIf { it > 0 }?.let { t("pipeline.step.limitTokens", "max" to it) },
+        step.maxSteps?.takeIf { it > 0 }?.let { t("pipeline.step.limitCalls", "max" to it) })
+      appendLine(t("pipeline.step.limits", "limits" to limits.joinToString(", ")))
+    }
     if (step.againstBrief) {
       // Судья видит только слова задачи: артефакты и резюме — это уже рассказ исполнителя о себе.
       appendLine(t("pipeline.step.brief", "brief" to run.brief))

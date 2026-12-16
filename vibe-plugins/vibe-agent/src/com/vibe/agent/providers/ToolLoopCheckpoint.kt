@@ -72,6 +72,25 @@ class ToolLoopCheckpoint(
     rounds++
   }
 
+  /**
+   * Model-facing words that name the turn's real limits, sent back with the results of a round
+   *
+   * A limit the model cannot see is one it cannot plan around: it stops with work left, or starts work it cannot
+   * finish. [spentTokens] is what the stretch has spent so far. Plain English, like [stoppedMarker].
+   */
+  fun budgetMarker(spentTokens: Long): String {
+    val left = (hardLimit - rounds).coerceAtLeast(0)
+    val ask = when {
+      every <= 0 -> "Nobody is asked whether the turn goes on."
+      autopilot && (maxTokens <= 0 || spentTokens - agreedAt < maxTokens) ->
+        "On autopilot the turn goes on by itself" + (if (maxTokens > 0) " while the stretch stays under $maxTokens tokens" else "") +
+          "; past that the person is asked in ${nextAt - workRounds} working rounds."
+      else -> "The person is asked whether the turn goes on in ${nextAt - workRounds} working rounds."
+    }
+    return "[Turn budget: $left tool rounds left before the turn is stopped for good. $ask " +
+      "About $spentTokens tokens spent so far. Work until the task is done; if the budget runs out, say exactly what is left to do.]"
+  }
+
   companion object {
     /** No turn runs more rounds than this: VibeIDE's upper bound for its own loop */
     const val HARD_LIMIT = 200
